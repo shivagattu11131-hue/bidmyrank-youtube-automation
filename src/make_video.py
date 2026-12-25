@@ -3,7 +3,8 @@ import os
 import subprocess
 from datetime import datetime
 import random
-import asyncio
+import shutil
+import sys
 
 TEMPLATES = [
     {
@@ -59,21 +60,39 @@ def find_font(bold=False):
     return "DejaVuSans"
 
 
-async def _save_tts(text: str, voice: str, out_path: str) -> None:
-    import edge_tts
-
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate="-2%", pitch="+0Hz")
-    await communicate.save(out_path)
-
-
-def make_voice(text: str, out_path: str) -> bool:
-    voice = os.environ.get("TTS_VOICE", "en-IN-NeerjaNeural")
-    try:
-        asyncio.run(_save_tts(text, voice, out_path))
-        return os.path.exists(out_path) and os.path.getsize(out_path) > 0
-    except Exception as e:
-        print(f"tts_fallback={e}")
+def make_voice_windows(text: str, out_wav: str) -> bool:
+    # Same voice engine as C:\Users\shiva\Music\aianswerflow-shorts-automation
+    safe_wav = out_wav.replace("'", "''")
+    safe_text = str(text).replace("'", "''").replace("\r", " ").replace("\n", " ")
+    ps = f"""
+Add-Type -AssemblyName System.Speech;
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;
+$voices = $s.GetInstalledVoices() | ForEach-Object {{ $_.VoiceInfo.Name }};
+$pick = $voices | Where-Object {{ $_ -match 'Zira|Aria|Jenny|Natural|Samantha|Google|David|Mark' }} | Select-Object -First 1;
+if ($pick) {{ $s.SelectVoice($pick) }}
+$s.Rate = 1;
+$s.Volume = 100;
+$s.SetOutputToWaveFile('{safe_wav}');
+$s.Speak('{safe_text}');
+$s.Dispose();
+"""
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(f"tts_fallback_windows={r.stderr[-400:]}")
         return False
+    return os.path.exists(out_wav) and os.path.getsize(out_wav) > 0
+
+
+def make_voice(text: str, out_wav: str) -> bool:
+    if os.name == "nt":
+        return make_voice_windows(text, out_wav)
+    # Non-Windows fallback: try espeak-ng
+    espeak = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not espeak:
+        return False
+    cmd = [espeak, "-v", "en-us", "-s", "160", "-w", out_wav, text]
+    subprocess.check_call(cmd)
+    return os.path.exists(out_wav) and os.path.getsize(out_wav) > 0
 
 
 def main():
@@ -95,8 +114,8 @@ def main():
 
     eyebrow, title, line2, line3, cta, bullets = [esc(t[k]) for k in ["eyebrow", "title", "line2", "line3", "cta", "bullets"]]
 
-    voice_path = os.path.splitext(args.out)[0] + ".mp3"
-    has_voice = make_voice(t["voice"], voice_path)
+    voice_wav = os.path.splitext(args.out)[0] + ".wav"
+    has_voice = make_voice(t["voice"], voice_wav)
 
     if has_shot:
         bg = (
@@ -144,12 +163,12 @@ def main():
         "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=44100:duration=20",
     ]
     if has_voice:
-        cmd += ["-i", voice_path]
+        cmd += ["-i", voice_wav]
         af = (
             "[2:a]volume=0.06[a2];[3:a]volume=0.04[a3];"
             "[a2][a3]amix=inputs=2:duration=first:normalize=0[bed];"
-            "[4:a]aresample=44100,volume=1.0,apad=whole_dur=20,atrim=0:20[voice];"
-            "[bed][voice]amix=inputs=2:duration=first:normalize=0:weights=0.35 1.25,"
+            "[4:a]aresample=44100,volume=1.1,apad=whole_dur=20,atrim=0:20[voice];"
+            "[bed][voice]amix=inputs=2:duration=first:normalize=0:weights=0.25 1.3,"
             "afade=t=in:st=0:d=0.2,afade=t=out:st=19.2:d=0.8,alimiter=limit=0.95[a]"
         )
     else:
@@ -169,8 +188,8 @@ def main():
         args.out,
     ]
     subprocess.check_call(cmd)
-    if has_voice and os.path.exists(voice_path):
-        os.remove(voice_path)
+    if has_voice and os.path.exists(voice_wav):
+        os.remove(voice_wav)
     print(args.out)
 
 
