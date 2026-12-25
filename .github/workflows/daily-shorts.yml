@@ -2,9 +2,11 @@
 
 on:
   schedule:
-    # Twice daily (UTC). 03:30 UTC and 15:30 UTC (~9:00 AM and 9:00 PM IST)
+    # 4 times daily (UTC), every 6 hours (03:30, 09:30, 15:30, 21:30 UTC)
     - cron: "30 3 * * *"
+    - cron: "30 9 * * *"
     - cron: "30 15 * * *"
+    - cron: "30 21 * * *"
   workflow_dispatch:
     inputs:
       privacy:
