@@ -27,7 +27,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
 
       - name: Install deps
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
@@ -35,7 +35,7 @@ jobs:
       - name: Generate video
         run: |
           mkdir -p out
-          python src/make_video.py --out out/promo.mp4 --seed "${{ github.run_id }}"
+          python src/make_video.py --out out/promo.mp4 --seed "${{ github.run_id }}" --screenshot "assets/home-mobile.png"
 
       - name: Upload to YouTube
         env:

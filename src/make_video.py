@@ -5,20 +5,48 @@ from datetime import datetime
 import random
 
 TEMPLATES = [
-    ("BidMyRank", "A paid leaderboard for products", "List free. Bid to climb.", "bidmyrank.com"),
-    ("Get discovered", "Put your product on a public leaderboard", "No ads. No algorithms. Just bid.", "bidmyrank.com"),
-    ("Launch louder", "Climb the ranks on BidMyRank", "Claim your spot in minutes", "bidmyrank.com"),
-    ("Ship. List. Rank.", "A leaderboard where ambitious products compete", "Bid to reach #1", "bidmyrank.com"),
+    {
+        "eyebrow": "THE PAID LEADERBOARD",
+        "title": "BidMyRank",
+        "line2": "Where ambitious products compete",
+        "line3": "List free. Bid to climb to #1.",
+        "cta": "bidmyrank.com",
+        "bullets": "No ads  •  No algorithms  •  Just bid",
+    },
+    {
+        "eyebrow": "LAUNCH YOUR PRODUCT",
+        "title": "Get Discovered",
+        "line2": "Put your product on a public leaderboard",
+        "line3": "Climb the ranks and get real clicks",
+        "cta": "bidmyrank.com",
+        "bullets": "Free listing  •  Bid to rise  •  Real traffic",
+    },
+    {
+        "eyebrow": "SHIP. LIST. RANK.",
+        "title": "Launch Louder",
+        "line2": "A leaderboard built for builders",
+        "line3": "Your product deserves the spotlight",
+        "cta": "bidmyrank.com",
+        "bullets": "List in minutes  •  Outbid to rise  •  Own your rank",
+    },
 ]
 
-def esc_drawtext(s: str) -> str:
-    return s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
 
-def find_font():
+def esc(s: str) -> str:
+    return (
+        s.replace("\\", "\\\\")
+        .replace(":", "\\:")
+        .replace("'", "\\'")
+        .replace("%", "\\%")
+        .replace(",", "\\,")
+    )
+
+
+def find_font(bold=False):
     candidates = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/arialbd.ttf" if bold else "C:/Windows/Fonts/arial.ttf",
         "C:/Windows/Fonts/arial.ttf",
     ]
     for c in candidates:
@@ -26,41 +54,87 @@ def find_font():
             return c.replace("\\", "/").replace(":", "\\:")
     return "DejaVuSans"
 
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", required=True)
     p.add_argument("--seed", default="")
+    p.add_argument("--screenshot", default=os.path.join(os.path.dirname(__file__), "..", "assets", "home-mobile.png"))
     args = p.parse_args()
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-    rnd = random.Random(args.seed or datetime.utcnow().strftime("%Y-%m-%d-%H"))
-    title, line2, line3, cta = rnd.choice(TEMPLATES)
+    rnd = random.Random(args.seed or datetime.utcnow().strftime("%Y-%m-%d-%H-%M"))
+    t = rnd.choice(TEMPLATES)
 
-    font = find_font()
-    t1, t2, t3, t4 = map(esc_drawtext, [title, line2, line3, cta])
+    font = find_font(False)
+    font_b = find_font(True)
+    W, H = 1080, 1920
+    shot = os.path.abspath(args.screenshot)
+    has_shot = os.path.exists(shot)
+
+    eyebrow, title, line2, line3, cta, bullets = [esc(t[k]) for k in ["eyebrow", "title", "line2", "line3", "cta", "bullets"]]
+
+    # Safe area for Shorts UI overlays: keep important text within ~300-1500
+    if has_shot:
+        bg = (
+            f"[1:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+            f"gblur=sigma=22,eq=brightness=-0.45:saturation=0.55[bg];"
+            f"[1:v]scale=860:620:force_original_aspect_ratio=increase,crop=860:620:0:0,"
+            f"pad=876:636:8:8:color=0x6366F1@1,format=rgba[shot];"
+            f"[bg][shot]overlay=(W-w)/2:730[v0];"
+        )
+        base = "[v0]"
+    else:
+        bg = f"[0:v]drawbox=x=0:y=0:w={W}:h={H}:color=0x0B1020@1:t=fill[v0];"
+        base = "[v0]"
 
     vf = (
-        "drawbox=x=0:y=0:w=iw:h=ih:color=0x0B1020@1:t=fill,"
-        f"drawtext=fontfile='{font}':text='{t1}':fontcolor=white:fontsize=96:x=(w-text_w)/2:y=(h/2)-220:"
-        "shadowcolor=black@0.6:shadowx=3:shadowy=3,"
-        f"drawtext=fontfile='{font}':text='{t2}':fontcolor=0xE5E7EB:fontsize=52:x=(w-text_w)/2:y=(h/2)-90,"
-        f"drawtext=fontfile='{font}':text='{t3}':fontcolor=0xA5B4FC:fontsize=54:x=(w-text_w)/2:y=(h/2)+10,"
-        f"drawtext=fontfile='{font}':text='{t4}':fontcolor=0xFDE68A:fontsize=72:x=(w-text_w)/2:y=(h/2)+170:"
-        "box=1:boxcolor=0x111827@0.55:boxborderw=24"
+        bg
+        + base +
+        f"drawbox=x=60:y=300:w=960:h=390:color=0x0B1020@0.84:t=fill,"
+        f"drawbox=x=60:y=300:w=960:h=6:color=0x6366F1@1:t=fill,"
+        f"drawtext=fontfile='{font_b}':text='{eyebrow}':fontcolor=0xA5B4FC:fontsize=40:"
+        f"x=(w-text_w)/2:y=345,"
+        f"drawtext=fontfile='{font_b}':text='{title}':fontcolor=white:fontsize=112:"
+        f"x=(w-text_w)/2:y=418:shadowcolor=black@0.7:shadowx=4:shadowy=4,"
+        f"drawtext=fontfile='{font}':text='{line2}':fontcolor=0xF1F5F9:fontsize=46:"
+        f"x=(w-text_w)/2:y=575,"
+        f"drawtext=fontfile='{font}':text='{line3}':fontcolor=0xC7D2FE:fontsize=44:"
+        f"x=(w-text_w)/2:y=632,"
+        f"drawbox=x=60:y=1405:w=960:h=250:color=0x0B1020@0.86:t=fill,"
+        f"drawtext=fontfile='{font}':text='{bullets}':fontcolor=0x86EFAC:fontsize=36:"
+        f"x=(w-text_w)/2:y=1448,"
+        f"drawbox=x=170:y=1515:w=740:h=110:color=0x4F46E5@1:t=fill,"
+        f"drawtext=fontfile='{font_b}':text='{cta}':fontcolor=white:fontsize=66:"
+        f"x=(w-text_w)/2:y=1548"
+        f"[v]"
     )
 
-    cmd = [
-        "ffmpeg","-y",
-        "-f","lavfi","-i","color=c=0x0B1020:s=1080x1920:d=20:r=30",
-        "-f","lavfi","-i","anullsrc=channel_layout=stereo:sample_rate=44100",
-        "-vf", vf,
-        "-shortest",
-        "-c:v","libx264","-pix_fmt","yuv420p","-preset","veryfast","-crf","23",
-        "-c:a","aac","-b:a","128k",
-        args.out
+    cmd = ["ffmpeg", "-y",
+           "-f", "lavfi", "-i", f"color=c=0x0B1020:s={W}x{H}:d=20:r=30"]
+    if has_shot:
+        cmd += ["-loop", "1", "-t", "20", "-i", shot]
+    else:
+        cmd += ["-f", "lavfi", "-i", f"color=c=0x111827:s={W}x{H}:d=20:r=30"]
+    cmd += [
+        "-f", "lavfi", "-i", "sine=frequency=110:sample_rate=44100:duration=20",
+        "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=44100:duration=20",
+        "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=44100:duration=20",
+        "-filter_complex",
+        vf + ";" +
+        "[2:a]volume=0.30[a2];[3:a]volume=0.22[a3];[4:a]volume=0.12,tremolo=f=3:d=0.25[a4];"
+        "[a2][a3][a4]amix=inputs=3:duration=first:normalize=0,"
+        "afade=t=in:st=0:d=0.5,afade=t=out:st=19.2:d=0.8,alimiter=limit=0.95[a]",
+        "-map", "[v]", "-map", "[a]",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "22",
+        "-c:a", "aac", "-b:a", "160k",
+        "-movflags", "+faststart",
+        "-t", "20",
+        args.out,
     ]
     subprocess.check_call(cmd)
     print(args.out)
+
 
 if __name__ == "__main__":
     main()
