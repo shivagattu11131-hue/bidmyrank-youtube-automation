@@ -80,7 +80,7 @@ $s = New-Object System.Speech.Synthesis.SpeechSynthesizer;
 $voices = $s.GetInstalledVoices() | ForEach-Object {{ $_.VoiceInfo.Name }};
 $pick = $voices | Where-Object {{ $_ -match 'Zira|Aria|Jenny|Natural|Samantha|Google|David|Mark' }} | Select-Object -First 1;
 if ($pick) {{ $s.SelectVoice($pick) }}
-$s.Rate = -2;
+$s.Rate = 1;
 $s.Volume = 100;
 $s.SetOutputToWaveFile('{safe_wav}');
 $s.Speak('{safe_text}');
@@ -99,7 +99,7 @@ def make_voice(text: str, out_wav: str) -> bool:
     espeak = shutil.which("espeak-ng") or shutil.which("espeak")
     if not espeak:
         return False
-    cmd = [espeak, "-v", "en-us", "-s", "140", "-w", out_wav, text]
+    cmd = [espeak, "-v", "en-us", "-s", "160", "-w", out_wav, text]
     subprocess.check_call(cmd)
     return os.path.exists(out_wav) and os.path.getsize(out_wav) > 0
 
@@ -133,6 +133,7 @@ def main():
     voice_wav = os.path.splitext(args.out)[0] + ".wav"
     has_voice = make_voice(t["voice"], voice_wav)
 
+    # Inputs: 0=color, 1=shot1, 2=shot2, 3=sine, 4=sine, [5=voice]
     cmd = ["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=0x0B1020:s={W}x{H}:d=20:r=30"]
     if has_shot:
         cmd += ["-loop", "1", "-t", "20", "-i", shot]
@@ -149,28 +150,35 @@ def main():
     if has_voice:
         cmd += ["-i", voice_wav]
 
+    # Dynamic background: slow-zoom blurred screenshot
     vf = (
         f"[1:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
         f"zoompan=z='min(zoom+0.0008,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=600:s={W}x{H}:fps=30,"
         f"gblur=sigma=18,eq=brightness=-0.5:saturation=0.45[bg];"
+        # mobile screenshot card for scene 2
         f"[1:v]scale=820:-2,format=rgba,pad=836:ih+16:8:8:color=0x6366F1@1[shot1];"
+        # desktop screenshot card for scene 3
         f"[2:v]scale=940:-2,format=rgba,pad=956:ih+16:8:8:color=0x22C55E@1[shot2];"
         f"[bg][shot1]overlay=(W-w)/2:760:enable='between(t,5,10)'[v1];"
         f"[v1][shot2]overlay=(W-w)/2:820:enable='between(t,10,15)'[v2];"
+        # global top bar
         f"[v2]drawbox=x=0:y=260:w={W}:h=10:color=0x6366F1@0.9:t=fill,"
         f"drawbox=x='mod(t*120\\,{W}+300)-300':y=260:w=300:h=10:color=0xF59E0B@1:t=fill,"
+        # SCENE 1 (0-5): Hook
         f"drawbox=x=70:y=430:w=940:h=520:color=0x0B1020@0.78:t=fill:enable='between(t,0,5)',"
         f"drawbox=x=70:y=430:w=940:h=6:color=0x6366F1@1:t=fill:enable='between(t,0,5)',"
         f"drawtext=fontfile='{font_b}':text='{eyebrow}':fontcolor=0xA5B4FC:fontsize=40:x=(w-text_w)/2:y=500:enable='between(t,0,5)',"
         f"drawtext=fontfile='{font_b}':text='{hook}':fontcolor=white:fontsize=84:x=(w-text_w)/2:y=600:shadowcolor=black@0.7:shadowx=4:shadowy=4:enable='between(t,0.4,5)',"
         f"drawtext=fontfile='{font_b}':text='{title}':fontcolor=0xFDE68A:fontsize=96:x=(w-text_w)/2:y=730:enable='between(t,0.8,5)',"
         f"drawtext=fontfile='{font}':text='{line2}':fontcolor=0xE5E7EB:fontsize=44:x=(w-text_w)/2:y=860:enable='between(t,1.2,5)',"
+        # SCENE 2 (5-10): Live leaderboard / screenshot
         f"drawbox=x=60:y=320:w=960:h=360:color=0x0B1020@0.82:t=fill:enable='between(t,5,10)',"
         f"drawtext=fontfile='{font_b}':text='LIVE LEADERBOARD':fontcolor=0x22C55E:fontsize=40:x=(w-text_w)/2:y=365:enable='between(t,5,10)',"
         f"drawtext=fontfile='{font_b}':text='{title}':fontcolor=white:fontsize=100:x=(w-text_w)/2:y=430:enable='between(t,5,10)',"
         f"drawtext=fontfile='{font}':text='{line3}':fontcolor=0xC7D2FE:fontsize=44:x=(w-text_w)/2:y=565:enable='between(t,5.4,10)',"
         f"drawbox=x=120:y=1450:w=840:h=120:color=0x111827@0.86:t=fill:enable='between(t,5,10)',"
         f"drawtext=fontfile='{font_b}':text='Your product can be #1':fontcolor=0xFDE68A:fontsize=50:x=(w-text_w)/2:y=1485:enable='between(t,5.6,10)',"
+        # SCENE 3 (10-15): How it works
         f"drawbox=x=70:y=320:w=940:h=360:color=0x0B1020@0.82:t=fill:enable='between(t,10,15)',"
         f"drawtext=fontfile='{font_b}':text='HOW IT WORKS':fontcolor=0xA5B4FC:fontsize=40:x=(w-text_w)/2:y=365:enable='between(t,10,15)',"
         f"drawtext=fontfile='{font_b}':text='3 simple steps':fontcolor=white:fontsize=86:x=(w-text_w)/2:y=440:enable='between(t,10,15)',"
@@ -180,6 +188,7 @@ def main():
         f"drawtext=fontfile='{font_b}':text='2. {b2}':fontcolor=0x86EFAC:fontsize=42:x=170:y=1508:enable='between(t,10.8,15)',"
         f"drawbox=x=120:y=1585:w=840:h=86:color=0x111827@0.88:t=fill:enable='between(t,11.3,15)',"
         f"drawtext=fontfile='{font_b}':text='3. {b3}':fontcolor=0x86EFAC:fontsize=42:x=170:y=1608:enable='between(t,11.3,15)',"
+        # SCENE 4 (15-20): CTA
         f"drawbox=x=70:y=520:w=940:h=760:color=0x0B1020@0.80:t=fill:enable='between(t,15,20)',"
         f"drawbox=x=70:y=520:w=940:h=6:color=0xF59E0B@1:t=fill:enable='between(t,15,20)',"
         f"drawtext=fontfile='{font_b}':text='CLAIM YOUR SPOT':fontcolor=0xFDE68A:fontsize=48:x=(w-text_w)/2:y=610:enable='between(t,15,20)',"
