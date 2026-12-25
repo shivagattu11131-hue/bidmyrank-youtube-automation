@@ -3,7 +3,7 @@ import os
 import subprocess
 from datetime import datetime
 import random
-import shutil
+import asyncio
 
 TEMPLATES = [
     {
@@ -59,13 +59,21 @@ def find_font(bold=False):
     return "DejaVuSans"
 
 
-def make_voice(text: str, out_wav: str) -> bool:
-    espeak = shutil.which("espeak-ng") or shutil.which("espeak")
-    if not espeak:
+async def _save_tts(text: str, voice: str, out_path: str) -> None:
+    import edge_tts
+
+    communicate = edge_tts.Communicate(text=text, voice=voice, rate="-2%", pitch="+0Hz")
+    await communicate.save(out_path)
+
+
+def make_voice(text: str, out_path: str) -> bool:
+    voice = os.environ.get("TTS_VOICE", "en-IN-NeerjaNeural")
+    try:
+        asyncio.run(_save_tts(text, voice, out_path))
+        return os.path.exists(out_path) and os.path.getsize(out_path) > 0
+    except Exception as e:
+        print(f"tts_fallback={e}")
         return False
-    cmd = [espeak, "-v", "en-US", "-s", "155", "-p", "45", "-w", out_wav, text]
-    subprocess.check_call(cmd)
-    return os.path.exists(out_wav) and os.path.getsize(out_wav) > 0
 
 
 def main():
@@ -87,8 +95,8 @@ def main():
 
     eyebrow, title, line2, line3, cta, bullets = [esc(t[k]) for k in ["eyebrow", "title", "line2", "line3", "cta", "bullets"]]
 
-    voice_wav = os.path.splitext(args.out)[0] + ".wav"
-    has_voice = make_voice(t["voice"], voice_wav)
+    voice_path = os.path.splitext(args.out)[0] + ".mp3"
+    has_voice = make_voice(t["voice"], voice_path)
 
     if has_shot:
         bg = (
@@ -136,13 +144,13 @@ def main():
         "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=44100:duration=20",
     ]
     if has_voice:
-        cmd += ["-i", voice_wav]
+        cmd += ["-i", voice_path]
         af = (
-            "[2:a]volume=0.08[a2];[3:a]volume=0.06[a3];"
+            "[2:a]volume=0.06[a2];[3:a]volume=0.04[a3];"
             "[a2][a3]amix=inputs=2:duration=first:normalize=0[bed];"
-            "[4:a]aresample=44100,volume=1.15,apad=whole_dur=20,atrim=0:20[voice];"
-            "[bed][voice]amix=inputs=2:duration=first:normalize=0,"
-            "afade=t=in:st=0:d=0.3,afade=t=out:st=19.2:d=0.8,alimiter=limit=0.95[a]"
+            "[4:a]aresample=44100,volume=1.0,apad=whole_dur=20,atrim=0:20[voice];"
+            "[bed][voice]amix=inputs=2:duration=first:normalize=0:weights=0.35 1.25,"
+            "afade=t=in:st=0:d=0.2,afade=t=out:st=19.2:d=0.8,alimiter=limit=0.95[a]"
         )
     else:
         af = (
@@ -161,8 +169,8 @@ def main():
         args.out,
     ]
     subprocess.check_call(cmd)
-    if has_voice and os.path.exists(voice_wav):
-        os.remove(voice_wav)
+    if has_voice and os.path.exists(voice_path):
+        os.remove(voice_path)
     print(args.out)
 
 
