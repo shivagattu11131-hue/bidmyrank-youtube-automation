@@ -63,7 +63,6 @@ def make_voice(text: str, out_wav: str) -> bool:
     espeak = shutil.which("espeak-ng") or shutil.which("espeak")
     if not espeak:
         return False
-    # Slightly slower, clearer voice; padded to fit 20s video.
     cmd = [espeak, "-v", "en-US", "-s", "155", "-p", "45", "-w", out_wav, text]
     subprocess.check_call(cmd)
     return os.path.exists(out_wav) and os.path.getsize(out_wav) > 0
@@ -132,7 +131,6 @@ def main():
     else:
         cmd += ["-f", "lavfi", "-i", f"color=c=0x111827:s={W}x{H}:d=20:r=30"]
 
-    # Audio: soft music bed + spoken explanation when espeak-ng is available.
     cmd += [
         "-f", "lavfi", "-i", "sine=frequency=110:sample_rate=44100:duration=20",
         "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=44100:duration=20",
@@ -140,11 +138,10 @@ def main():
     if has_voice:
         cmd += ["-i", voice_wav]
         af = (
-            "[2:a]volume=0.10[a2];[3:a]volume=0.07[a3];"
+            "[2:a]volume=0.08[a2];[3:a]volume=0.06[a3];"
             "[a2][a3]amix=inputs=2:duration=first:normalize=0[bed];"
-            "[4:a]aresample=44100,volume=1.0,apad=whole_dur=20,atrim=0:20[voice];"
-            "[bed][voice]sidechaincompress=threshold=0.02:ratio=6:attack=50:release=400[ducked];"
-            "[ducked][voice]amix=inputs=2:duration=first:weights=1 1.2,"
+            "[4:a]aresample=44100,volume=1.15,apad=whole_dur=20,atrim=0:20[voice];"
+            "[bed][voice]amix=inputs=2:duration=first:normalize=0,"
             "afade=t=in:st=0:d=0.3,afade=t=out:st=19.2:d=0.8,alimiter=limit=0.95[a]"
         )
     else:
