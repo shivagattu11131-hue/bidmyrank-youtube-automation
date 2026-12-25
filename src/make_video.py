@@ -3,6 +3,7 @@ import os
 import subprocess
 from datetime import datetime
 import random
+import shutil
 
 TEMPLATES = [
     {
@@ -12,6 +13,7 @@ TEMPLATES = [
         "line3": "List free. Bid to climb to #1.",
         "cta": "bidmyrank.com",
         "bullets": "No ads  •  No algorithms  •  Just bid",
+        "voice": "Bid My Rank. The paid leaderboard where ambitious products compete. List your product for free, then bid to climb to number one. No ads. No algorithms. Just bid. Visit bid my rank dot com.",
     },
     {
         "eyebrow": "LAUNCH YOUR PRODUCT",
@@ -20,6 +22,7 @@ TEMPLATES = [
         "line3": "Climb the ranks and get real clicks",
         "cta": "bidmyrank.com",
         "bullets": "Free listing  •  Bid to rise  •  Real traffic",
+        "voice": "Want more eyes on your product? Bid My Rank is a public leaderboard for products. List free, bid to rank higher, and get real clicks. No ads. No algorithms. Visit bid my rank dot com.",
     },
     {
         "eyebrow": "SHIP. LIST. RANK.",
@@ -28,6 +31,7 @@ TEMPLATES = [
         "line3": "Your product deserves the spotlight",
         "cta": "bidmyrank.com",
         "bullets": "List in minutes  •  Outbid to rise  •  Own your rank",
+        "voice": "Ship it. List it. Rank it. On Bid My Rank, your product competes on a live leaderboard. Claim a free spot, then outbid to rise. Visit bid my rank dot com.",
     },
 ]
 
@@ -55,6 +59,16 @@ def find_font(bold=False):
     return "DejaVuSans"
 
 
+def make_voice(text: str, out_wav: str) -> bool:
+    espeak = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not espeak:
+        return False
+    # Slightly slower, clearer voice; padded to fit 20s video.
+    cmd = [espeak, "-v", "en-US", "-s", "155", "-p", "45", "-w", out_wav, text]
+    subprocess.check_call(cmd)
+    return os.path.exists(out_wav) and os.path.getsize(out_wav) > 0
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", required=True)
@@ -74,7 +88,9 @@ def main():
 
     eyebrow, title, line2, line3, cta, bullets = [esc(t[k]) for k in ["eyebrow", "title", "line2", "line3", "cta", "bullets"]]
 
-    # Safe area for Shorts UI overlays: keep important text within ~300-1500
+    voice_wav = os.path.splitext(args.out)[0] + ".wav"
+    has_voice = make_voice(t["voice"], voice_wav)
+
     if has_shot:
         bg = (
             f"[1:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
@@ -110,21 +126,36 @@ def main():
         f"[v]"
     )
 
-    cmd = ["ffmpeg", "-y",
-           "-f", "lavfi", "-i", f"color=c=0x0B1020:s={W}x{H}:d=20:r=30"]
+    cmd = ["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=0x0B1020:s={W}x{H}:d=20:r=30"]
     if has_shot:
         cmd += ["-loop", "1", "-t", "20", "-i", shot]
     else:
         cmd += ["-f", "lavfi", "-i", f"color=c=0x111827:s={W}x{H}:d=20:r=30"]
+
+    # Audio: soft music bed + spoken explanation when espeak-ng is available.
     cmd += [
         "-f", "lavfi", "-i", "sine=frequency=110:sample_rate=44100:duration=20",
         "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=44100:duration=20",
-        "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=44100:duration=20",
-        "-filter_complex",
-        vf + ";" +
-        "[2:a]volume=0.30[a2];[3:a]volume=0.22[a3];[4:a]volume=0.12,tremolo=f=3:d=0.25[a4];"
-        "[a2][a3][a4]amix=inputs=3:duration=first:normalize=0,"
-        "afade=t=in:st=0:d=0.5,afade=t=out:st=19.2:d=0.8,alimiter=limit=0.95[a]",
+    ]
+    if has_voice:
+        cmd += ["-i", voice_wav]
+        af = (
+            "[2:a]volume=0.10[a2];[3:a]volume=0.07[a3];"
+            "[a2][a3]amix=inputs=2:duration=first:normalize=0[bed];"
+            "[4:a]aresample=44100,volume=1.0,apad=whole_dur=20,atrim=0:20[voice];"
+            "[bed][voice]sidechaincompress=threshold=0.02:ratio=6:attack=50:release=400[ducked];"
+            "[ducked][voice]amix=inputs=2:duration=first:weights=1 1.2,"
+            "afade=t=in:st=0:d=0.3,afade=t=out:st=19.2:d=0.8,alimiter=limit=0.95[a]"
+        )
+    else:
+        af = (
+            "[2:a]volume=0.30[a2];[3:a]volume=0.22[a3];"
+            "[a2][a3]amix=inputs=2:duration=first:normalize=0,"
+            "afade=t=in:st=0:d=0.5,afade=t=out:st=19.2:d=0.8,alimiter=limit=0.95[a]"
+        )
+
+    cmd += [
+        "-filter_complex", vf + ";" + af,
         "-map", "[v]", "-map", "[a]",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "22",
         "-c:a", "aac", "-b:a", "160k",
@@ -133,6 +164,8 @@ def main():
         args.out,
     ]
     subprocess.check_call(cmd)
+    if has_voice and os.path.exists(voice_wav):
+        os.remove(voice_wav)
     print(args.out)
 
 
