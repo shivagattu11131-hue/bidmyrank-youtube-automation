@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          python src/make_video.py --out out/promo.mp4 --seed "${{ github.run_id }}" --screenshot "assets/home-mobile.png"
+          python src/make_video.py --out out/promo.mp4 --seed "${{ github.run_id }}" --screenshot "assets/home-mobile.png" --screenshot2 "assets/home-desktop.png"
 
       - name: Upload to YouTube
         shell: pwsh
